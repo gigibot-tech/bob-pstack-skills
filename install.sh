@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Install the pstack skills (pstack-swarm, pstack-swarm-refactor) for IBM Bob.
+# Install the pstack skills (pstack-swarm, pstack-swarm-refactor, statechart) for IBM Bob.
 # Run ./install.sh --help for the options.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILLS=(pstack-swarm pstack-swarm-refactor)
+SKILLS=(pstack-swarm pstack-swarm-refactor statechart)
 
 target="$HOME/.bob/skills"
 mode=copy
@@ -13,7 +13,7 @@ uninstall=0
 
 usage() {
   cat <<'EOF'
-Install the pstack skills (pstack-swarm, pstack-swarm-refactor) for IBM Bob.
+Install the pstack skills (pstack-swarm, pstack-swarm-refactor, statechart) for IBM Bob.
 
 Usage:
   ./install.sh                          install globally into ~/.bob/skills

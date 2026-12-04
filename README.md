@@ -1,12 +1,13 @@
 # bob-pstack-skills
 
-Two workflow skills for **IBM Bob**, adapted from the **pstack** plugin for Claude Code and Cursor.
-They teach Bob to split work across parallel subagents and to run large refactors without changing behavior.
+Three workflow skills for **IBM Bob**, adapted from the **pstack** plugin for Claude Code and Cursor.
+Two of them teach Bob to split work across parallel subagents and to run large refactors without changing behavior. The third checks a state-machine model and draws it as a chart.
 
 | Skill | What it does | Ask Bob for it with |
 |---|---|---|
 | `pstack-swarm` | Fans out N workers on independent slices or competing attempts, waits for all of them, and returns one consolidated report. | "swarm this", "race these approaches", parallel coverage across modules |
 | `pstack-swarm-refactor` | Splits large files into smaller modules in parallel. Each worker gets its own git worktree. A baseline and a read-only verify script prove the behavior did not change. | "swarm a modularity refactor of X", "split every file over 200 lines in parallel" |
+| `statechart` | Checks a TLA+ model of a system that moves between states (a product flow, a protocol, a service) against its rules. Draws the model as a Mermaid chart. For each broken rule, the report gives the shortest path to the broken state. | "statechart this flow", "show this bug as a path through states" |
 
 ---
 
@@ -17,8 +18,8 @@ cd bob-pstack-skills
 ./install.sh
 ```
 
-This copies both skills into `~/.bob/skills/`, so Bob can use them in every project.
-Then open **Bob Settings > Skills** and check that both are listed.
+This copies all three skills into `~/.bob/skills/`, so Bob can use them in every project.
+Then open **Bob Settings > Skills** and check that all three are listed.
 
 ### Install options
 
@@ -41,7 +42,7 @@ The installer checks every skill before it changes anything. If one conflicts an
 
 ```bash
 mkdir -p ~/.bob/skills
-cp -R skills/pstack-swarm skills/pstack-swarm-refactor ~/.bob/skills/
+cp -R skills/pstack-swarm skills/pstack-swarm-refactor skills/statechart ~/.bob/skills/
 ```
 
 For one project, use `<project>/.bob/skills` instead of `~/.bob/skills`.
@@ -50,7 +51,7 @@ For one project, use `<project>/.bob/skills` instead of `~/.bob/skills`.
 
 ## Check that Bob sees them
 
-1. Open **Bob Settings**, then the **Skills** tab. Both skills should be listed with their location.
+1. Open **Bob Settings**, then the **Skills** tab. All three skills should be listed with their location.
 2. Start a new conversation. Skills load once per conversation, so an open chat will not pick up a fresh install.
 3. Ask for something the description matches, for example: *"swarm this: review these 8 endpoints for missing input validation, one worker per endpoint"*. Bob decides which skill fits from each skill's description. By default it asks you to approve the skill before it runs. To skip that prompt, turn on the **Skills** toggle under **Bob Settings > Auto-Approve**.
 
@@ -109,11 +110,36 @@ export REFACTOR_DIR=/absolute/path/to/your/repo/.bob/refactor
 bash .bob/refactor/verify-template.sh
 ```
 
+### `statechart`
+
+Use it to check a model of a system that moves between states against its rules, and to draw the model as a chart. For each rule that breaks, the report gives the shortest path of steps that reaches the broken state. TLC, the model checker, also goes past a broken state, so the chart shows what happens after a bug.
+
+Examples:
+- *"statechart this checkout flow: check that a payment can't be captured twice"*
+- *"show this login bug as a path through states"*
+
+What it needs:
+- **A TLA+ spec.** Bob writes the spec and its config in a scratch folder outside your repo, following the skill's rules. Each rule the reader agrees to becomes an `INVARIANT`. `Next` is a disjunction of the actions.
+- **A runtime for the CLI.** Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later. The `scripts/statechart` wrapper uses the first of Node, Bun, and Deno that it finds at a suitable version.
+- **mise, and network access on the first run.** The first run installs TLC and Java with mise. Install mise before you use the skill.
+
+Run it by hand, if you want to check a spec yourself:
+
+```bash
+~/.bob/skills/statechart/scripts/statechart SPEC.tla --config SPEC.cfg --out SPEC-chart
+```
+
+`--out` must be a new or empty folder. The run writes `report.md`, `chart.mmd` (the Mermaid chart), `tlc.out`, and `tlc-RULE.out` for each rule that breaks. The chart draws up to 500 states. Above that it draws only the paths to the broken rules.
+
+Rendering: `skills/statechart/references/render.md` installs the npm package `pele@1.9.0` to turn `chart.mmd` into an SVG. That document also names the Pele API at `https://pele.run/api`. **Before you render a private model, check what that package sends and where.** This repo has not verified it.
+
+Cleanup: when a run ends, `scripts/janitor.ts` deletes the temporary folders the run created (one next to the `--out` folder, one in the system temp folder) and stops TLC's process group. Bob's skill starts it. You do not call it yourself.
+
 ---
 
-## How Bob's subagents shape both skills
+## How Bob's subagents shape the swarm skills
 
-Both skills are written around the rules in Bob's public docs:
+The two swarm skills are written around the rules in Bob's public docs. `statechart` does not spawn subagents.
 
 - **Bob spawns subagents sparingly.** It uses them for self-contained work that would flood the main chat. Ask for one fan-out up front so you approve once, not once per worker.
 - **You approve each spawn.** Bob waits for your confirmation before it starts a subagent.
@@ -133,6 +159,7 @@ Both skills are written around the rules in Bob's public docs:
 | `WORKER_BRIEF.md` from a real refactor run | `worker-brief-template.md` | Project details turned into placeholders. Hard rules kept. |
 | `verify.sh` from the same run | `verify-template.sh` | Project commands and paths turned into environment variables and marked sections. |
 | pstack principle skills (`principle-*`) | `skills/pstack-swarm-refactor/principles.md` | Condensed into one file. Not the full text of each principle. |
+| `statechart` skill | `skills/statechart/` | `SKILL.md` and `references/` unchanged except the front matter: the Claude-only `disable-model-invocation` field was removed. `scripts/` kept, with its `package.json` reduced to a name and the module type. Left out: `scripts/test/` and its fixture corpus (about 3.7 MB of generated charts and outputs). Run those tests from the pstack repo. |
 | Per-role model config (`~/.cursor/rules/pstack-models.mdc`) | Dropped | Bob's docs do not describe choosing a model per subagent, so there is no per-role config. |
 
 Not included: `arena`, `interrogate`, `architect`, the other `poteto-mode` playbooks, the `poteto-agent` subagent, and the `cursor-team-kit` skills.
@@ -142,6 +169,7 @@ Not included: `arena`, `interrogate`, `architect`, the other `poteto-mode` playb
 ## Status and limits
 
 - **Install script:** tested in a temporary home folder and a temporary project. Covered: a fresh install, a second run (no change), a conflicting skill (nothing changed), `--force` (old copy moved to backups), `--link`, `--uninstall`, and bad arguments.
+- **`statechart`:** the copied scripts bundle with Bun, so every import resolves. The CLI starts and prints its usage. It has not been run end to end. This Mac has no `mise`, and `java -version` fails, so the first real check would install mise's tools, Java, and TLC over the network. The skill's own test suite was not run here.
 - **Bob itself:** not tested inside a live Bob session. Check the Skills tab after installing, and report back if a skill does not show up.
 - **`--link`:** not tested with Bob. If Bob does not see linked skills, use the default copy.
 - **Subagent behavior:** based on Bob's public docs. Not verified against a live run.
@@ -162,12 +190,16 @@ bob-pstack-skills/
     │   ├── SKILL.md                 # the instructions Bob reads
     │   ├── worker-brief-template.md
     │   └── report-format.md
-    └── pstack-swarm-refactor/
+    ├── pstack-swarm-refactor/
+    │   ├── SKILL.md
+    │   ├── worker-brief-template.md
+    │   ├── verify-template.sh       # keep it executable
+    │   ├── report-format.md
+    │   └── principles.md
+    └── statechart/
         ├── SKILL.md
-        ├── worker-brief-template.md
-        ├── verify-template.sh       # keep it executable
-        ├── report-format.md
-        └── principles.md
+        ├── references/render.md
+        └── scripts/                 # the CLI; statechart is the entry point
 ```
 
 Each folder under `skills/` is one skill. The installer copies or links those folders as they are.
